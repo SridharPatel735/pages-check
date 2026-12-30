@@ -1,15 +1,13 @@
 name: Check build
 
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/check.yml']
+  workflow_dispatch:
 
 permissions: {}
 
 jobs:
   check:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
       - name: Check runner
