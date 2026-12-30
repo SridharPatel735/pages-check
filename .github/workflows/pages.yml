@@ -1,0 +1,69 @@
+name: Check Pages
+on:
+  workflow_run:
+    workflows: ["Check build"]
+    branches: [main]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  prepare:
+    if: >-
+      github.repository == 'SridharPatel735/pages-check' &&
+      github.event.workflow_run.id == 52823739412 &&
+      github.event.workflow_run.run_attempt == 1 &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      needed: ${{ steps.check.outputs.needed }}
+    steps:
+      - name: Check current page
+        id: check
+        run: |
+          set -eu
+          curl -fsS --proto '=https' --retry 2 --max-time 20 \
+            "https://sridharpatel735.github.io/Portfolio/?check=$GITHUB_RUN_ID" -o current.html
+          if grep -Fq 'Sridhar Patel — Software Engineer' current.html; then
+            echo "Portfolio is already live. Skipping the test."
+            exit 0
+          fi
+          grep -Fq 'Extracurriculars' current.html
+          mkdir public
+          echo '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>Pages check</title><h1>Pages is working</h1></html>' > public/index.html
+          echo 'needed=true' >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
+        if: steps.check.outputs.needed == 'true'
+        with:
+          path: public
+
+  publish:
+    needs: prepare
+    if: needs.prepare.outputs.needed == 'true' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
+      - name: Verify test page
+        run: |
+          set -eu
+          for delay in 0 5 10 15 30 60; do
+            sleep "$delay"
+            if curl -fsS --proto '=https' --max-time 20 \
+              "https://sridharpatel735.github.io/pages-check/?check=$GITHUB_RUN_ID" -o page.html &&
+              grep -Fq '<h1>Pages is working</h1>' page.html; then
+              echo "Test page verified."
+              exit 0
+            fi
+          done
+          exit 1
